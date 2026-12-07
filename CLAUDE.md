@@ -73,7 +73,8 @@ Every change must leave `make ci` green. Tests and CI are part of the task, not 
   role); how they are applied (chunking, skipped sections, top_k, rerank cutoff) lives in
   `search.yaml`. New keys must be added to
   the `FIELDS` sets in `model.py` / `options.py` or they are rejected.
-- `search.config` sets `HF_HUB_OFFLINE=1` on import; only `model.download()` (`make get`)
+- `search.config` sets `HF_HUB_OFFLINE=1` on import; only `make get` (`model.download()`, and
+  `pdf_parser.download_models()` for docling's models, in a worker that goes online first)
   may use the network. Tests must never download a model — fake the tokenizer/model.
 - The package `search` contains a module `search.py`, so inside tests `search` is the module
   (`from search import search`); `search.search.top_k` from outside.

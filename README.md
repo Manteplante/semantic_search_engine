@@ -57,7 +57,7 @@ the quickest test is one PDF you already have: a paper, a report, a manual. A bo
 git clone https://github.com/Manteplante/semantic_search_engine.git
 cd semantic_search_engine
 make sync                         # 1. install dependencies
-make get                          # 2. download the models in model.yaml (once, a few GB)
+make get                          # 2. download the search and PDF-parsing models (once, a few GB)
 
 mkdir -p data/example             # 3. a collection is a folder under data/
 cp ~/Downloads/some-report.pdf data/example/

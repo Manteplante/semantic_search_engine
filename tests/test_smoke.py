@@ -177,6 +177,72 @@ def test_run_isolated_survives_a_worker_killed_for_memory():
     assert markdown is None and "exit code -9" in problem and "out of memory" in problem
 
 
+def test_download_models_prepares_docling_in_a_worker(monkeypatch):
+    calls = []
+
+    def fake_run_isolated(target, args, deadline, context="spawn"):
+        calls.append((target, args))
+        return True, None
+
+    monkeypatch.setattr(parsing.pdf_parser, "run_isolated", fake_run_isolated)
+    assert parsing.pdf_parser.download_models() is True
+    assert calls == [(parsing.pdf_parser.prepare_models, ())]
+
+
+def test_download_models_failure_is_a_config_error(monkeypatch):
+    import pytest
+
+    from search.config import ConfigError
+
+    monkeypatch.setattr(parsing.pdf_parser, "run_isolated", lambda *args: (None, "Hub unreachable"))
+    with pytest.raises(ConfigError, match="docling could not download its models: Hub"):
+        parsing.pdf_parser.download_models()
+
+
+def test_prepare_models_goes_online_before_loading_docling_with_ocr(monkeypatch):
+    import os
+
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")  # as importing search.config left it
+    monkeypatch.setenv("TRANSFORMERS_OFFLINE", "1")
+    seen = {}
+
+    class FakeConverter:
+        def initialize_pipeline(self, input_format):
+            seen["offline"] = os.environ["HF_HUB_OFFLINE"]
+
+    def fake_converter(ocr, timeout):
+        seen["ocr"] = ocr
+        return FakeConverter()
+
+    monkeypatch.setattr(parsing.pdf_parser, "make_converter", fake_converter)
+    assert parsing.pdf_parser.prepare_models() == (True, None)
+    assert seen == {"ocr": True, "offline": "0"}
+
+
+def test_prepare_models_reports_a_failure_instead_of_raising(monkeypatch):
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    monkeypatch.setenv("TRANSFORMERS_OFFLINE", "1")
+
+    class BrokenConverter:
+        def initialize_pipeline(self, input_format):
+            raise OSError("no space left on device")
+
+    monkeypatch.setattr(
+        parsing.pdf_parser, "make_converter", lambda ocr, timeout: BrokenConverter()
+    )
+    assert parsing.pdf_parser.prepare_models() == (None, "no space left on device")
+
+
+def test_get_also_downloads_docling_models(monkeypatch):
+    from types import SimpleNamespace
+
+    calls = []
+    monkeypatch.setattr(search.__main__, "specs", lambda: {})
+    monkeypatch.setattr(search.__main__, "download_parser_models", lambda: calls.append("docling"))
+    search.__main__.run_get(SimpleNamespace(force=False))
+    assert calls == ["docling"]
+
+
 def test_paged_markdown_marks_every_pdf_page():
     class FakeDocument:  # docling's DoclingDocument, as far as paged_markdown uses it
         pages = {3: None, 1: None, 2: None}

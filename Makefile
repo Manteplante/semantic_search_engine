@@ -59,7 +59,7 @@ TOP_K_ARG = $(if $(TOP_K),--top-k $(TOP_K))
 hardware: ## Show the GPU/CPU and which device the models will run on
 	$(SEARCH) hardware
 
-get: ## Download the embedder in model.yaml to models_local/ (the only networked step)
+get: ## Download the models in model.yaml to models_local/, and docling's (the only networked step)
 	$(SEARCH) get
 
 index: ## Chunk the parsed documents and build the search index (only changed ones are re-embedded)
