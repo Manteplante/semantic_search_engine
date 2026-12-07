@@ -20,6 +20,9 @@ to document (one long document peaks at 4-7 GB, and a single process reached 8 G
 ~30 ordinary ones), so a new process per PDF keeps it bounded. A worker that runs out of
 memory or overruns its deadline is killed and that PDF recorded as failed; the run goes on.
 
+Docling's own models (layout, table structure) live in the Hugging Face cache. This
+stage runs offline like every other, so `make get` downloads them (download_models).
+
 Each PDF page starts with a `<!-- page N -->` marker (N = page in the PDF, as a
 viewer shows it), so search can cite the page a paragraph is on.
 """
@@ -31,7 +34,8 @@ import time
 from pathlib import Path
 
 from ingestion import db
-from search.config import settings
+from search import config
+from search.config import ConfigError, settings
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_DIR = ROOT / "data"
@@ -41,6 +45,7 @@ PAGE_MARKER = "<!-- page {} -->"  # an HTML comment, so the markdown still rende
 MAX_ERROR = 500  # characters of a docling error kept in the database
 DEFAULT_TIMEOUT = 300  # seconds docling may spend on one PDF before giving up
 GRACE = 120  # seconds a worker gets on top of that (loading models) before it is killed
+MODEL_DEADLINE = 1800  # seconds `make get` allows docling to download its models
 
 
 def targets(rows, data_dir=DATA_DIR, output_dir=OUTPUT_DIR, limit=0):
@@ -166,6 +171,32 @@ def run_isolated(target, args, deadline, context="spawn"):
     finally:
         process.join()
         receive.close()
+
+
+def prepare_models():
+    """Load docling's PDF pipeline once, so its models are downloaded. Runs in a worker.
+
+    With OCR on: the same layout and table models as with OCR off, plus the OCR engine's.
+    The worker is a fresh process because huggingface_hub reads HF_HUB_OFFLINE once, when
+    docling first imports it; importing this module put the worker offline, so the network
+    is allowed again before that import.
+    """
+    config.allow_network()
+    from docling.datamodel.base_models import InputFormat
+
+    try:
+        make_converter(True, DEFAULT_TIMEOUT).initialize_pipeline(InputFormat.PDF)
+    except Exception as e:
+        return None, str(e) or type(e).__name__
+    return True, None
+
+
+def download_models(deadline=MODEL_DEADLINE, context="spawn"):
+    """Called by `make get`: the models `make parse` needs, which it cannot download itself."""
+    ready, problem = run_isolated(prepare_models, (), deadline, context)
+    if problem:
+        raise ConfigError(f"docling could not download its models: {problem}")
+    return ready
 
 
 def record_error(engine, row, pdf, message):

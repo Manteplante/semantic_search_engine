@@ -10,6 +10,7 @@ import sys
 import textwrap
 
 from ingestion import db
+from parsing.pdf_parser import download_models as download_parser_models
 
 from . import config, hardware
 from .config import ConfigError, settings
@@ -77,6 +78,10 @@ def run_get(args):
             continue
         print(f"[GET] {found.role}: downloading {found.id} ...")
         print(f"[GET] saved to {download(found)}")
+    # make parse runs offline too: docling's models must be on disk before it.
+    print("[GET] docling: layout, table and OCR models for make parse ...")
+    download_parser_models()
+    print("[GET] docling: ready (Hugging Face cache)")
 
 
 def parsed_documents(input_dir) -> list[tuple[dict, Document]]:
@@ -276,7 +281,7 @@ def parser() -> argparse.ArgumentParser:
     root = argparse.ArgumentParser(prog="search", description=__doc__)
     commands = root.add_subparsers(dest="command", required=True)
     commands.add_parser("hardware", help="show GPU/CPU and the device models will use")
-    get = commands.add_parser("get", help="download the models in model.yaml")
+    get = commands.add_parser("get", help="download the models in model.yaml and docling's")
     get.add_argument("--force", action="store_true", help="download again even if present")
     commands.add_parser("index", help="chunk parsed documents and build the search index")
     inspect = commands.add_parser("inspect", help="print exactly what the embedder reads")
